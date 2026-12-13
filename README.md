@@ -2,7 +2,7 @@
 
 把《伤寒论》的课堂课件与教材，整理成一台可检索的知识图谱。
 
-**在线使用**：[https://jy4w5p3w28.page.coze.site](https://jy4w5p3w28.page.coze.site)
+**在线使用**：[https://pangpangda-lab.github.io/shanghan-kb/](https://pangpangda-lab.github.io/shanghan-kb/)
 
 ## 为什么做这个
 
