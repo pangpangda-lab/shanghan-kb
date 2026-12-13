@@ -1,0 +1,1268 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>伤寒论 · 检索地图</title>
+<style>
+  :root{
+    --paper:#f7f3ea;
+    --paper-2:#efe9dc;
+    --ink:#1e1b16;
+    --ink-2:#5a5348;
+    --ink-3:#8b8375;
+    --cinnabar:#a8382c;
+    --cinnabar-soft:#c96b5c;
+    --qing:#3d5a63;
+    --gold:#9a7b3f;
+    --line:#cfc6b4;
+    --card:#fffdf8;
+    --shadow:0 2px 10px rgba(60,50,35,.10);
+    --nw:148px;
+    --nh:34px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Source Han Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    display:flex;flex-direction:column;height:100vh;overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+
+  /* ---------- header ---------- */
+  header{
+    flex:0 0 auto;display:flex;align-items:center;gap:14px;
+    padding:10px 16px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#fbf8f1,#f4efe4);
+    position:relative;z-index:30;
+  }
+  /* ---------- 病篇切换 ---------- */
+  #pians{
+    flex:0 0 auto;display:flex;align-items:center;gap:7px;
+    padding:9px 16px 0;
+  }
+  #pians:empty{display:none}
+  #pians button{
+    font:inherit;font-size:12.5px;line-height:1;padding:6px 14px;
+    border:1px solid var(--line);border-radius:999px;background:var(--card);
+    color:var(--ink-2);cursor:pointer;letter-spacing:.02em;
+    transition:background .15s,color .15s,border-color .15s;
+  }
+  #pians button:hover{border-color:var(--cinnabar-soft);color:var(--cinnabar)}
+  #pians button[aria-selected="true"]{
+    background:var(--cinnabar);border-color:var(--cinnabar);color:#fff;font-weight:600;
+  }
+  #pians button[aria-selected="true"]:hover{color:#fff}
+  h1{
+    font-size:15px;margin:0;font-weight:600;letter-spacing:.06em;
+    white-space:nowrap;color:var(--ink);
+  }
+  h1 em{font-style:normal;color:var(--cinnabar);font-weight:700}
+  .searchbox{position:relative;flex:1 1 auto;max-width:420px;margin-left:auto}
+  #q{
+    width:100%;padding:8px 34px 8px 32px;font-size:13px;
+    border:1px solid var(--line);border-radius:999px;background:var(--card);
+    color:var(--ink);outline:none;transition:border-color .15s,box-shadow .15s;
+  }
+  #q:focus{border-color:var(--cinnabar-soft);box-shadow:0 0 0 3px rgba(168,56,44,.10)}
+  .searchbox::before{
+    content:"";position:absolute;left:12px;top:50%;width:9px;height:9px;
+    margin-top:-7px;border:1.7px solid var(--ink-3);border-radius:50%;
+    pointer-events:none;
+  }
+  .searchbox::after{
+    content:"";position:absolute;left:20px;top:50%;width:6px;height:1.7px;
+    margin-top:1px;background:var(--ink-3);border-radius:1px;
+    transform:rotate(45deg);transform-origin:0 50%;
+    pointer-events:none;
+  }
+  #clearq{
+    position:absolute;right:8px;top:50%;transform:translateY(-50%);
+    border:0;background:transparent;color:var(--ink-3);font-size:16px;
+    cursor:pointer;padding:2px 6px;display:none;line-height:1;
+  }
+  #clearq:hover{color:var(--cinnabar)}
+  #results{
+    position:absolute;top:calc(100% + 6px);left:0;right:0;max-height:50vh;overflow:auto;
+    background:var(--card);border:1px solid var(--line);border-radius:10px;
+    box-shadow:var(--shadow);display:none;z-index:40;
+  }
+  #results.on{display:block}
+  #results .res{
+    padding:9px 12px;cursor:pointer;border-bottom:1px solid #f0ebdf;
+    font-size:13px;display:flex;gap:8px;align-items:baseline;
+  }
+  #results .res:last-child{border-bottom:0}
+  #results .res:hover,#results .res.act{background:#f6f0e2}
+  #results .res .tag{
+    flex:0 0 auto;font-size:10px;color:var(--cinnabar);
+    border:1px solid #e3c9c3;border-radius:3px;padding:0 4px;line-height:15px;
+  }
+  #results .res .path{color:var(--ink-3);font-size:11px;margin-left:auto;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #results .empty{padding:14px;font-size:12px;color:var(--ink-3);text-align:center}
+
+  /* ---------- layout ---------- */
+  main{flex:1 1 auto;position:relative;display:flex;min-height:0}
+  #viewport{
+    flex:1 1 auto;position:relative;overflow:hidden;min-height:0;
+    background:
+      radial-gradient(circle at 22% 18%,rgba(168,56,44,.035),transparent 46%),
+      radial-gradient(circle at 78% 74%,rgba(61,90,99,.045),transparent 46%),
+      var(--paper);
+    cursor:grab;touch-action:none;
+  }
+  #viewport.dragging{cursor:grabbing}
+  #stage{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+  #links{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+  #nodes{position:absolute;left:0;top:0}
+
+  /* ---------- node ---------- */
+  .node{
+    position:absolute;width:var(--nw);min-height:var(--nh);
+    display:flex;align-items:center;justify-content:center;text-align:center;
+    padding:4px 9px;border-radius:7px;font-size:12.5px;line-height:1.3;
+    border:1px solid var(--line);background:var(--card);color:var(--ink);
+    cursor:pointer;user-select:none;
+    transition:box-shadow .15s,border-color .15s,background .15s;
+    overflow:hidden;
+  }
+  .node:hover{border-color:var(--cinnabar-soft);box-shadow:var(--shadow)}
+  .node.t-root{background:var(--ink);color:#f7f3ea;border-color:var(--ink);font-weight:600;font-size:13.5px;letter-spacing:.08em}
+  .node.t-pian{background:var(--cinnabar);color:#fff;border-color:var(--cinnabar);font-weight:600;letter-spacing:.05em}
+  .node.t-zhang{background:var(--qing);color:#fff;border-color:var(--qing);font-weight:600}
+  .node.t-jie{background:var(--paper-2);border-color:#bdb3a0;font-weight:600;color:var(--ink)}
+  .node.t-sub{background:#f3ecdd;border-color:#c9bfa9;color:var(--ink-2);font-size:12px}
+  .node.t-zheng{background:var(--card);border-color:#c9bfa9;font-weight:500}
+  .node.t-zheng.has-data{border-left:3px solid var(--cinnabar)}
+  .node.t-zheng.no-data{color:var(--ink-3);border-style:dashed}
+  .node.t-an{background:var(--card);border-color:#b9ae99;font-weight:500}
+  .node.t-an.has-data{border-left:3px solid #4f6b63}
+  .node .dot{
+    position:absolute;right:4px;top:50%;width:9px;height:9px;transform:translateY(-50%);
+    border-radius:50%;background:var(--paper-2);border:1px solid #b9ae99;
+    font-size:0;color:transparent;
+  }
+  .node.collapsed .dot::after{
+    content:"+";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:9px;color:var(--ink-2);line-height:1;
+  }
+  .node.leaf .dot{display:none}
+  .node.hit{
+    box-shadow:0 0 0 3px rgba(168,56,44,.28),0 4px 16px rgba(168,56,44,.22);
+    border-color:var(--cinnabar)!important;
+    animation:pulse 1.1s ease-out 2;
+  }
+  @keyframes pulse{
+    0%{box-shadow:0 0 0 0 rgba(168,56,44,.45)}
+    100%{box-shadow:0 0 0 12px rgba(168,56,44,0)}
+  }
+  .node.sel{border-color:var(--cinnabar)!important;box-shadow:0 0 0 2px rgba(168,56,44,.35)}
+  .node .cnt{
+    position:absolute;right:-7px;top:-7px;min-width:16px;height:16px;padding:0 4px;
+    border-radius:999px;background:var(--cinnabar);color:#fff;
+    font-size:9px;line-height:16px;text-align:center;font-weight:600;
+    box-shadow:0 1px 3px rgba(0,0,0,.18);
+  }
+  .node.t-pian .cnt{background:#fff;color:var(--cinnabar)}
+
+  /* ---------- panel ---------- */
+  #panel{
+    flex:0 0 0;width:0;overflow:hidden;border-left:1px solid var(--line);
+    background:var(--card);transition:width .22s ease;
+    display:flex;flex-direction:column;
+  }
+  #panel.open{flex:0 0 380px;width:380px}
+  .p-head{
+    padding:12px 16px;border-bottom:1px solid var(--line);
+    display:flex;align-items:flex-start;gap:10px;flex:0 0 auto;
+  }
+  .p-head h2{margin:0;font-size:15px;font-weight:600;line-height:1.35}
+  .p-head .meta{font-size:11px;color:var(--ink-3);margin-top:3px}
+  .p-close{
+    margin-left:auto;border:0;background:transparent;font-size:20px;line-height:1;
+    color:var(--ink-3);cursor:pointer;padding:0 2px;
+  }
+  .p-close:hover{color:var(--cinnabar)}
+  .p-body{padding:14px 16px 28px;overflow:auto;flex:1 1 auto;font-size:13px;line-height:1.72}
+  .p-body .blk{margin-bottom:16px}
+  .p-body .lbl{
+    font-size:10.5px;letter-spacing:.14em;color:var(--cinnabar);
+    font-weight:600;margin-bottom:5px;
+  }
+  .p-body .yw{
+    background:#f8f3e6;border-left:3px solid var(--gold);
+    padding:9px 12px;font-size:13px;line-height:1.85;color:#3a342a;
+  }
+  .p-body .plain{color:var(--ink-2)}
+  .p-body .yw{white-space:pre-line}
+  .p-body .fold{border:1px solid #e6ddca;border-radius:6px;background:#faf6ec}
+  .p-body .fold summary{
+    cursor:pointer;padding:7px 11px;font-size:11px;letter-spacing:.1em;
+    color:var(--qing);font-weight:600;list-style:none;
+  }
+  .p-body .fold summary::-webkit-details-marker{display:none}
+  .p-body .fold summary::before{content:"▸ ";display:inline-block;transition:transform .15s}
+  .p-body .fold[open] summary::before{content:"▾ "}
+  .p-body .fold summary:hover{color:var(--cinnabar)}
+  .p-body .foldbody{padding:2px 11px 11px;font-size:12.5px;line-height:1.8;color:var(--ink-2);white-space:pre-line}
+  .p-body ul{margin:0;padding-left:17px}
+  .p-body li{margin:3px 0}
+  .p-body .empty-note{
+    background:#f4f0e6;border:1px dashed var(--line);border-radius:6px;
+    padding:12px;color:var(--ink-3);font-size:12px;line-height:1.7;
+  }
+  .p-body .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .p-body .chip{
+    font-size:11.5px;padding:2px 8px;border-radius:999px;
+    background:#f1ead9;color:var(--ink-2);border:1px solid #e0d7c2;
+  }
+  .p-body .linkish{
+    display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--cinnabar);
+    cursor:pointer;border:0;background:transparent;padding:0;margin-top:4px;
+  }
+  .p-body .linkish:hover{text-decoration:underline}
+
+  /* ---------- toolbar ---------- */
+  #tools{
+    position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;gap:6px;z-index:20;
+  }
+  #tools button{
+    width:36px;height:36px;border-radius:8px;border:1px solid var(--line);
+    background:var(--card);color:var(--ink-2);font-size:15px;cursor:pointer;
+    box-shadow:var(--shadow);display:flex;align-items:center;justify-content:center;
+    transition:background .15s,color .15s;
+  }
+  #tools button:hover{background:#f6f0e2;color:var(--cinnabar)}
+  #tools button:focus-visible{outline:2px solid var(--cinnabar-soft);outline-offset:2px}
+  #tools .sep{height:1px;background:var(--line);margin:1px 4px}
+  #zoomv{
+    position:absolute;left:14px;bottom:14px;font-size:11px;color:var(--ink-3);
+    background:rgba(255,253,248,.85);border:1px solid var(--line);border-radius:6px;
+    padding:3px 8px;z-index:20;font-variant-numeric:tabular-nums;
+  }
+  #legend{
+    position:absolute;left:14px;top:14px;z-index:20;font-size:11px;color:var(--ink-3);
+    background:rgba(255,253,248,.88);border:1px solid var(--line);border-radius:8px;
+    padding:8px 10px;line-height:1.9;max-width:190px;
+  }
+  #legend b{color:var(--ink-2);font-weight:600;display:block;margin-bottom:2px;font-size:11px}
+  #legend i{
+    display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;
+    vertical-align:-1px;
+  }
+  #legend .l1{background:var(--ink)}
+  #legend .l2{background:var(--cinnabar)}
+  #legend .l3{background:var(--qing)}
+  #legend .l4{background:var(--paper-2);border:1px solid #bdb3a0}
+  #legend .l5{background:var(--card);border:1px solid #c9bfa9}
+  #legend .l6{background:var(--card);border:1px dashed var(--ink-3)}
+
+  /* ---------- 对比表 dialog ---------- */
+  dialog#tbl{
+    border:0;padding:0;border-radius:12px;background:var(--card);color:var(--ink);
+    width:min(1080px,94vw);max-width:min(1080px,94vw);max-height:88vh;
+    box-shadow:0 24px 70px rgba(30,27,22,.34);
+    display:none;flex-direction:column;overflow:hidden;
+  }
+  dialog#tbl[open]{display:flex}
+  dialog#tbl::backdrop{background:rgba(30,27,22,.52)}
+  .tb-head{
+    display:flex;align-items:flex-start;gap:12px;padding:14px 18px 12px;
+    border-bottom:1px solid var(--line);flex:0 0 auto;
+  }
+  .tb-head h2{margin:0;font-size:15px;font-weight:600;line-height:1.4}
+  .tb-meta{font-size:11px;color:var(--ink-3);margin-top:3px}
+  #tb-close{
+    margin-left:auto;border:0;background:transparent;font-size:22px;line-height:1;
+    color:var(--ink-3);cursor:pointer;padding:0 2px;
+  }
+  #tb-close:hover{color:var(--cinnabar)}
+  .tb-wrap{overflow:auto;padding:0;flex:1 1 auto;min-height:0}
+  #tb-table{border-collapse:collapse;font-size:12px;width:100%;min-width:640px}
+  #tb-table th,#tb-table td{
+    border:1px solid #ded4c0;padding:7px 10px;vertical-align:top;
+    text-align:left;line-height:1.65;overflow-wrap:anywhere;
+  }
+  #tb-table th{
+    background:#f2ecdd;font-weight:600;white-space:nowrap;
+    position:sticky;top:0;z-index:2;color:var(--ink);
+  }
+  #tb-table td:first-child{
+    font-weight:600;background:#faf6ec;white-space:nowrap;
+    position:sticky;left:0;z-index:1;
+  }
+  #tb-table th:first-child{left:0;z-index:3}
+  #tb-table tbody tr:hover td{background:#fbf7ee}
+  .tb-note{
+    flex:0 0 auto;padding:10px 18px 16px;font-size:11.5px;line-height:1.75;
+    color:var(--ink-2);background:#f8f4e9;border-top:1px solid var(--line);
+    white-space:pre-line;max-height:26vh;overflow:auto;
+  }
+  .p-body .tblbtn{
+    display:block;width:100%;text-align:left;margin-bottom:6px;
+    padding:7px 11px;border-radius:6px;border:1px solid #e0d7c2;
+    background:#faf6ec;color:var(--ink);font-size:12px;line-height:1.5;
+    cursor:pointer;transition:background .15s,border-color .15s;
+  }
+  .p-body .tblbtn:hover{background:#f4ecd9;border-color:var(--cinnabar-soft)}
+  .p-body .tblbtn b{color:var(--cinnabar);font-weight:600;margin-right:4px}
+  .p-body .gcount{color:var(--ink-3);font-weight:400;margin-left:6px;font-size:11px}
+  .p-body .gfold{margin-bottom:6px}
+  .p-body .gbody{padding:8px 10px 10px;font-size:12px;line-height:1.7;overflow-x:auto}
+  .p-body .gtitle{color:var(--ink);font-weight:600;margin-bottom:7px;font-size:12.5px;white-space:normal}
+  .gtree{margin:0;padding:0;list-style:none}
+  .gtree .gtree{padding-left:11px}
+  .gtree li{list-style:none;position:relative;padding:2px 0 2px 14px;margin:0;white-space:normal}
+  .gtree li::before{content:"";position:absolute;left:4px;top:0;height:100%;border-left:1px solid #ded3bb}
+  .gtree li:last-child::before{height:13px}
+  .gtree li::after{content:"";position:absolute;left:4px;top:13px;width:8px;border-top:1px solid #ded3bb}
+  .gtree li b{color:var(--ink);font-weight:600}
+  .p-body .gyw,.p-body .gque,.p-body .gnote{
+    margin-top:9px;padding-top:7px;border-top:1px dashed #e6ddca;
+    font-size:11.5px;line-height:1.75;color:var(--ink-3);white-space:pre-line
+  }
+  .p-body .gque{color:#a8563a}
+  .p-body .gmini{
+    padding:6px 9px;margin-bottom:5px;background:#faf6ec;border-left:2px solid #e0d5bd;
+    border-radius:0 4px 4px 0;font-size:11.5px;line-height:1.7;color:var(--ink-2)
+  }
+  .p-body .gmini .gp{color:var(--cinnabar);font-weight:600;margin-right:7px}
+  .p-body .gtbl{border-collapse:collapse;width:100%;font-size:11.5px;margin:3px 0}
+  .p-body .gtbl th,.p-body .gtbl td{border:1px solid #e2d7c0;padding:4px 6px;text-align:left;vertical-align:top}
+  .p-body .gtbl thead th{background:#f3ead7;color:var(--ink);font-weight:600;white-space:nowrap}
+  .p-body .gtbl tbody th{background:#faf6ec;font-weight:600;color:var(--ink);white-space:nowrap}
+
+  @media (max-width:820px){
+    dialog#tbl{
+      width:100vw;max-width:100vw;height:100vh;max-height:100vh;
+      border-radius:0;margin:0;
+    }
+    #tb-table{min-width:560px;font-size:11.5px}
+    .tb-note{max-height:30vh}
+  }
+
+  footer{
+    flex:0 0 auto;padding:5px 16px;font-size:10.5px;color:var(--ink-3);
+    border-top:1px solid var(--line);background:#f4efe4;
+    display:flex;gap:14px;flex-wrap:wrap;
+  }
+
+  /* ---------- mobile ---------- */
+  @media (max-width:820px){
+    header{padding:8px 12px;gap:8px;flex-wrap:wrap}
+    #pians{padding:7px 12px 0;gap:5px}
+    #pians button{font-size:12px;padding:5px 11px}
+    h1{font-size:13.5px}
+    .searchbox{max-width:none;flex:1 1 100%;order:3;margin-left:0}
+    #panel{
+      position:absolute;left:0;right:0;bottom:0;top:auto;width:100%!important;flex:0 0 auto;
+      max-height:68vh;border-left:0;border-top:1px solid var(--line);
+      border-radius:14px 14px 0 0;box-shadow:0 -6px 24px rgba(60,50,35,.16);
+      transform:translateY(101%);transition:transform .24s ease;
+      display:flex;z-index:35;
+    }
+    #panel.open{transform:translateY(0)}
+    .p-body{padding-bottom:34px}
+    #legend{display:none}
+    #tools{right:10px;bottom:10px}
+    #zoomv{left:10px;bottom:10px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.001ms!important;transition-duration:.001ms!important}
+  }
+  @media print{
+    body{height:auto;overflow:visible;display:block}
+    header,#pians,#tools,#zoomv,#legend,footer,#panel{display:none}
+    #viewport{overflow:visible;height:auto}
+    #stage{position:static;transform:none!important}
+    #links{display:none}
+    #nodes{position:static}
+    .node{position:static!important;display:block;width:auto;margin:4px 0 4px 0;box-shadow:none;border:1px solid #ccc}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>伤寒论 · <em id="pianLabel">太阳病篇</em> 检索地图</h1>
+  <div class="searchbox">
+    <input id="q" type="search" placeholder="搜方名 / 症状 / 病机，如「汗出」「五苓散」" autocomplete="off" aria-label="检索方证">
+    <button id="clearq" type="button" aria-label="清空">×</button>
+    <div id="results" role="listbox" aria-label="检索结果"></div>
+  </div>
+</header>
+<div id="pians" role="tablist" aria-label="病篇切换"></div>
+
+<main>
+  <div id="viewport" aria-label="方证关系地图">
+    <div id="legend">
+      <b>层级</b>
+      <i class="l1"></i>总纲<br>
+      <i class="l2"></i>篇<br>
+      <i class="l3"></i>章<br>
+      <i class="l4"></i>节<br>
+      <i class="l5"></i>方证（有内容）<br>
+      <i class="l6"></i>方证（待录入）
+    </div>
+    <div id="stage">
+      <svg id="links" width="1" height="1" viewBox="0 0 1 1" aria-hidden="true"></svg>
+      <div id="nodes"></div>
+    </div>
+    <div id="zoomv">100%</div>
+    <div id="tools">
+      <button id="zin" type="button" title="放大" aria-label="放大">＋</button>
+      <button id="zout" type="button" title="缩小" aria-label="缩小">－</button>
+      <div class="sep"></div>
+      <button id="zfit" type="button" title="复位视图" aria-label="复位视图">⤢</button>
+      <button id="zexp" type="button" title="展开全部" aria-label="展开全部">⊞</button>
+      <button id="zcol" type="button" title="收到方证层" aria-label="收到方证层">⊟</button>
+    </div>
+  </div>
+  <aside id="panel" aria-label="详情面板">
+    <div class="p-head">
+      <div>
+        <h2 id="p-title">详情</h2>
+        <div class="meta" id="p-meta"></div>
+      </div>
+      <button class="p-close" id="p-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="p-body" id="p-body"></div>
+  </aside>
+</main>
+
+<dialog id="tbl" aria-labelledby="tb-title">
+  <div class="tb-head">
+    <div>
+      <h2 id="tb-title">对比鉴别</h2>
+      <div class="tb-meta" id="tb-meta"></div>
+    </div>
+    <button id="tb-close" type="button" aria-label="关闭">×</button>
+  </div>
+  <div class="tb-wrap"><table id="tb-table"><thead><tr><th scope="col">方证</th></tr></thead><tbody></tbody></table></div>
+  <div class="tb-note" id="tb-note"></div>
+</dialog>
+
+<footer>
+  <span>内容源：伤寒论选读（太阳 书页28-118 + 阳明、少阳、太阴）· 课堂课件 238 页 + 少阳 72 页 + 太阴 66 页</span>
+  <span id="stat"></span>
+</footer>
+
+<script>
+(function(){
+"use strict";
+try{
+
+/* ============ 数据 ============ */
+/* detail 字段：yw原文 bj病机 zf治法 zz主症[] fy方药 nt备注 no条号 */
+var TREE = __TREE_JSON__;
+var TABLES = __TABLES_JSON__;
+
+/* ============ 索引 ============ */
+var ALL = [];
+(function walk(n, parent, path, lv){
+  n._parent = parent || null;
+  n._path = path || "";
+  n._lv = lv || 0;
+  ALL.push(n);
+  if(n.children){
+    for(var i=0;i<n.children.length;i++){
+      var c = n.children[i];
+      walk(c, n, n._path ? n._path + " / " + n.label : n.label, (lv||0)+1);
+    }
+  }
+})(TREE, null, "", 0);
+
+var TYPE_NAME = {root:"总纲",pian:"篇",zhang:"章",jie:"节",sub:"分组",zheng:"方证",an:"病案"};
+
+/* 病篇名（支持多篇，从树里取，不写死） */
+(function(){
+  var ps = (TREE.children || []).map(function(c){
+    return String(c.label || "").replace(/篇$/, "");
+  }).filter(Boolean);
+  if(!ps.length) return;
+  var el = document.getElementById("pianLabel");
+  if(el) el.textContent = ps.join(" · ");
+  document.title = "伤寒论 · " + ps.join("、") + " 检索地图";
+})();
+
+/* ============ 布局 ============ */
+var X_STEP = 190, Y_STEP = 44, NW = 148, NH = 34;
+var nodesEl = document.getElementById("nodes");
+var svgEl = document.getElementById("links");
+var stageEl = document.getElementById("stage");
+var viewport = document.getElementById("viewport");
+
+var nodeEls = {};
+
+function isLeaf(n){ return !n.children || n.children.length === 0; }
+
+function countFang(n){
+  if(n.type === "zheng") return 1;
+  var s = 0;
+  if(n.children) for(var i=0;i<n.children.length;i++) s += countFang(n.children[i]);
+  return s;
+}
+
+function measure(n, depth, cursor){
+  n._depth = depth;
+  /* 非当前病篇整棵子树不参与布局（_hide） */
+  var kids = [];
+  if(n.children){
+    for(var q=0;q<n.children.length;q++){
+      if(!n.children[q]._hide) kids.push(n.children[q]);
+    }
+  }
+  n._vis = kids;
+  if(n.collapsed || kids.length === 0){
+    n._y = cursor + NH/2;
+    return cursor + Y_STEP;
+  }
+  var c = cursor;
+  for(var i=0;i<kids.length;i++) c = measure(kids[i], depth+1, c);
+  n._y = (kids[0]._y + kids[kids.length-1]._y) / 2;
+  return c;
+}
+
+function render(){
+  for(var z=0;z<ALL.length;z++){ ALL[z]._y = undefined; }
+  var cursor = measure(TREE, 0, 0);
+  var html = "";
+  var maxX = 0, maxY = 0;
+  for(var i=0;i<ALL.length;i++){
+    var n = ALL[i];
+    if(n._y === undefined) continue;
+    n._x = n._depth * X_STEP;
+    if(n._x > maxX) maxX = n._x;
+    if(n._y > maxY) maxY = n._y;
+  }
+  stageEl.style.width = (maxX + NW + 80) + "px";
+  stageEl.style.height = (maxY + 60) + "px";
+
+  var paths = "";
+  for(var j=0;j<ALL.length;j++){
+    var nd = ALL[j];
+    if(nd._y === undefined) continue;
+    var cls = "node t-" + nd.type;
+    if(nd.type === "zheng" || nd.type === "an"){
+      cls += nd.detail ? " has-data" : " no-data";
+    }
+    if(nd.collapsed && nd.children && nd.children.length) cls += " collapsed";
+    if(isLeaf(nd)) cls += " leaf";
+    var top = nd._y - NH/2;
+    var fcnt = nd.type === "zheng" ? 0 : countFang(nd);
+    var badge = fcnt > 0 ? '<span class="cnt">' + fcnt + '</span>' : '';
+    html += '<div class="'+cls+'" data-id="'+nd.id+'" style="left:'+nd._x+'px;top:'+top+'px;font-size:'+(nd.label.length>12?10:(nd.label.length>10?11:12.5))+'px" title="'+esc(nd.label)+'">'+esc(nd.label)+badge+'<span class="dot"></span></div>';
+
+    if(nd._parent && nd._parent._y !== undefined){
+      var x1 = nd._parent._x + NW, y1 = nd._parent._y;
+      var x2 = nd._x, y2 = nd._y;
+      var mx = (x1 + x2) / 2;
+      paths += '<path d="M'+x1+' '+y1+' C'+mx+' '+y1+','+mx+' '+y2+','+x2+' '+y2+'" fill="none" stroke="'+(nd.type==="zheng"?(nd.detail?"#c9a99f":"#d8d0c0"):"#c3b9a5")+'" stroke-width="'+(nd.type==="zheng"?1.1:1.5)+'"/>';
+    }
+  }
+  nodesEl.innerHTML = html;
+  svgEl.innerHTML = paths;
+  var sw = maxX + NW + 80, sh = maxY + 60;
+  svgEl.setAttribute("width", sw);
+  svgEl.setAttribute("height", sh);
+  svgEl.setAttribute("viewBox", "0 0 " + sw + " " + sh);
+
+  nodeEls = {};
+  var els = nodesEl.querySelectorAll(".node");
+  for(var k=0;k<els.length;k++){
+    nodeEls[els[k].getAttribute("data-id")] = els[k];
+  }
+}
+
+function esc(s){
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+/* ============ 视图变换 ============ */
+var tx = 0, ty = 0, sc = 1;
+var MIN_SC = 0.16, MAX_SC = 2.6;
+
+function apply(){
+  stageEl.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + sc + ")";
+  document.getElementById("zoomv").textContent = Math.round(sc * 100) + "%";
+}
+
+function zoomAt(mx, my, k){
+  var ns = Math.min(MAX_SC, Math.max(MIN_SC, sc * k));
+  var r = ns / sc;
+  tx = mx - (mx - tx) * r;
+  ty = my - (my - ty) * r;
+  sc = ns;
+  apply();
+}
+
+function initView(){
+  var maxX = 0, maxY = 0;
+  for(var i=0;i<ALL.length;i++){
+    if(ALL[i]._y === undefined) continue;
+    if(ALL[i]._x > maxX) maxX = ALL[i]._x;
+    if(ALL[i]._y > maxY) maxY = ALL[i]._y;
+  }
+  var w = maxX + NW + 80, h = maxY + 60;
+  var vw = viewport.clientWidth, vh = viewport.clientHeight;
+  var k = Math.min((vw - 40) / w, (vh - 40) / h, 1.15);
+  if(vw < 820){
+    /* 窄屏：保证字号可读，允许横向拖动查看分支 */
+    k = Math.max(k, 0.85);
+    sc = k;
+    tx = 14;
+    ty = 12;
+  }else{
+    k = Math.max(k, 0.62);
+    sc = k;
+    tx = Math.max(20, (vw - w * k) / 2);
+    ty = 18;
+  }
+  apply();
+}
+
+function fit(){
+  var maxX = 0, maxY = 0;
+  for(var i=0;i<ALL.length;i++){
+    if(ALL[i]._y === undefined) continue;
+    if(ALL[i]._x > maxX) maxX = ALL[i]._x;
+    if(ALL[i]._y > maxY) maxY = ALL[i]._y;
+  }
+  var w = maxX + NW + 80, h = maxY + 60;
+  var vw = viewport.clientWidth, vh = viewport.clientHeight;
+  var k = Math.min((vw - 40) / w, (vh - 40) / h, 1.15);
+  k = Math.max(k, MIN_SC);
+  sc = k;
+  tx = (vw - w * k) / 2;
+  ty = Math.max(20, (vh - h * k) / 2);
+  apply();
+}
+
+viewport.addEventListener("wheel", function(e){
+  e.preventDefault();
+  var r = viewport.getBoundingClientRect();
+  var mx = e.clientX - r.left, my = e.clientY - r.top;
+  zoomAt(mx, my, Math.exp(-e.deltaY * 0.0016));
+}, {passive:false});
+
+var drag = null;
+viewport.addEventListener("pointerdown", function(e){
+  if(e.target.closest(".node")) return;
+  drag = {x:e.clientX, y:e.clientY, tx:tx, ty:ty};
+  viewport.classList.add("dragging");
+  viewport.setPointerCapture(e.pointerId);
+});
+viewport.addEventListener("pointermove", function(e){
+  if(!drag) return;
+  tx = drag.tx + (e.clientX - drag.x);
+  ty = drag.ty + (e.clientY - drag.y);
+  apply();
+});
+function endDrag(){
+  drag = null;
+  viewport.classList.remove("dragging");
+}
+viewport.addEventListener("pointerup", endDrag);
+viewport.addEventListener("pointercancel", endDrag);
+
+/* 双指缩放 */
+var pinch = null;
+viewport.addEventListener("touchstart", function(e){
+  if(e.touches.length === 2){
+    var a = e.touches[0], b = e.touches[1];
+    pinch = {d: Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY), s: sc};
+  }
+}, {passive:true});
+viewport.addEventListener("touchmove", function(e){
+  if(pinch && e.touches.length === 2){
+    e.preventDefault();
+    var a = e.touches[0], b = e.touches[1];
+    var d = Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
+    var r = viewport.getBoundingClientRect();
+    var mx = (a.clientX + b.clientX)/2 - r.left;
+    var my = (a.clientY + b.clientY)/2 - r.top;
+    zoomAt(mx, my, (pinch.s * (d / pinch.d)) / sc);
+  }
+}, {passive:false});
+viewport.addEventListener("touchend", function(){ pinch = null; }, {passive:true});
+
+/* ============ 交互 ============ */
+var selId = null;
+
+nodesEl.addEventListener("click", function(e){
+  var el = e.target.closest(".node");
+  if(!el) return;
+  var id = el.getAttribute("data-id");
+  var n = byId(id);
+  if(!n) return;
+
+  if(n.children && n.children.length){
+    n.collapsed = !n.collapsed;
+    render();
+    if(selId) markSel(selId);
+    if(!n.collapsed) ensureVisible(n);
+  }
+  select(n);
+});
+
+function ensureVisible(n){
+  var vw = viewport.clientWidth, vh = viewport.clientHeight;
+  var x = n._x * sc + tx, y = n._y * sc + ty;
+  var mx = 70, my = 60;
+  var dx = 0, dy = 0;
+  if(x < mx) dx = mx - x;
+  else if(x > vw - mx) dx = vw - mx - x;
+  if(y < my) dy = my - y;
+  else if(y > vh - my) dy = vh - my - y;
+  if(dx || dy){ tx += dx; ty += dy; apply(); }
+}
+
+function byId(id){
+  for(var i=0;i<ALL.length;i++) if(ALL[i].id === id) return ALL[i];
+  return null;
+}
+
+function normName(s){
+  return String(s || "").replace(/方证$/, "").replace(/证$/, "").trim();
+}
+
+function tablesFor(label){
+  var k = normName(label), out = [];
+  if(!k) return out;
+  for(var i=0;i<TABLES.length;i++){
+    var t = TABLES[i];
+    var hit = false;
+    for(var j=0;j<t.rows.length;j++){
+      if(normName(t.rows[j][0]) === k){ hit = true; break; }
+    }
+    if(!hit && t.extra){
+      for(var m=0;m<t.extra.length;m++){
+        if(normName(t.extra[m]) === k){ hit = true; break; }
+      }
+    }
+    if(hit) out.push(t);
+  }
+  return out;
+}
+
+var dlg = document.getElementById("tbl");
+var tbTitle = document.getElementById("tb-title");
+var tbMeta = document.getElementById("tb-meta");
+var tbTable = document.getElementById("tb-table");
+var tbNote = document.getElementById("tb-note");
+
+function openTable(id){
+  var t = null;
+  for(var i=0;i<TABLES.length;i++) if(TABLES[i].id === id) t = TABLES[i];
+  if(!t) return;
+  var h = "<thead><tr>";
+  for(var c=0;c<t.columns.length;c++) h += "<th scope=\"col\">" + esc(t.columns[c]) + "</th>";
+  h += "</tr></thead><tbody>";
+  for(var r=0;r<t.rows.length;r++){
+    h += "<tr>";
+    for(var c2=0;c2<t.rows[r].length;c2++){
+      if(c2 === 0) h += "<th scope=\"row\">" + esc(t.rows[r][c2]) + "</th>";
+      else h += "<td>" + esc(t.rows[r][c2]) + "</td>";
+    }
+    h += "</tr>";
+  }
+  h += "</tbody>";
+  tbTable.innerHTML = h;
+  tbTitle.textContent = t.no + "　" + t.title;
+  tbMeta.textContent = "课堂课件 第 " + t.page + " 页　·　" + t.columns.length + " 个鉴别维度 × " + t.rows.length + " 方";
+  tbNote.textContent = t.note || "";
+  tbNote.style.display = t.note ? "block" : "none";
+  if(dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+}
+
+document.getElementById("tb-close").addEventListener("click", function(){ dlg.close(); });
+dlg.addEventListener("click", function(e){ if(e.target === dlg) dlg.close(); });
+
+document.getElementById("p-body").addEventListener("click", function(e){
+  var b = e.target.closest(".tblbtn");
+  if(b) openTable(b.getAttribute("data-t"));
+});
+
+function markSel(id){
+  var el = nodeEls[id];
+  if(el) el.classList.add("sel");
+}
+
+function select(n){
+  selId = n.id;
+  var prev = nodesEl.querySelector(".node.sel");
+  if(prev) prev.classList.remove("sel");
+  var el = nodeEls[n.id];
+  if(el) el.classList.add("sel");
+  showPanel(n);
+}
+
+/* ============ 病机图 ============ */
+function renderMdTable(txt){
+  var rows = String(txt || "").split("\n").filter(function(x){ return x.trim(); });
+  if(!rows.length) return "";
+  function cells(r){
+    var a = r.split("|");
+    if(a.length && a[0].trim() === "") a.shift();
+    if(a.length && a[a.length-1].trim() === "") a.pop();
+    return a.map(function(x){ return x.trim(); });
+  }
+  var head = cells(rows[0]), h = '<table class="gtbl"><thead><tr>';
+  for(var j=0;j<head.length;j++) h += '<th scope="col">' + esc(head[j]) + '</th>';
+  h += '</tr></thead><tbody>';
+  for(var i=1;i<rows.length;i++){
+    if(/^[\s|:-]+$/.test(rows[i])) continue;
+    var cs = cells(rows[i]);
+    h += '<tr>';
+    for(var c=0;c<cs.length;c++){
+      h += (c === 0 ? '<th scope="row">' + esc(cs[c]) + '</th>' : '<td>' + esc(cs[c]) + '</td>');
+    }
+    h += '</tr>';
+  }
+  return h + '</tbody></table>';
+}
+
+function renderTree(arr){
+  if(!arr || !arr.length) return "";
+  var h = '<ul class="gtree">';
+  for(var i=0;i<arr.length;i++){
+    var nd = arr[i];
+    if(nd.k === "mdtable"){ h += '<li>' + renderMdTable(nd.t) + '</li>'; continue; }
+    var t = nd.t || "", kv = t.indexOf("：");
+    var inner = (kv > 0 && kv < 14)
+      ? '<b>' + esc(t.slice(0, kv)) + '</b>' + esc(t.slice(kv))
+      : esc(t);
+    h += '<li>' + inner;
+    if(nd.c && nd.c.length) h += renderTree(nd.c);
+    h += '</li>';
+  }
+  return h + '</ul>';
+}
+
+function flatTree(arr){
+  if(!arr) return "";
+  var o = "";
+  for(var i=0;i<arr.length;i++){
+    o += " " + (arr[i].t || "");
+    if(arr[i].c) o += flatTree(arr[i].c);
+  }
+  return o;
+}
+
+/* ============ 面板 ============ */
+var panel = document.getElementById("panel");
+var pTitle = document.getElementById("p-title");
+var pMeta = document.getElementById("p-meta");
+var pBody = document.getElementById("p-body");
+
+document.getElementById("p-close").addEventListener("click", function(){
+  panel.classList.remove("open");
+});
+
+function showPanel(n){
+  /* 篇/总纲是结构节点，没有正文，不弹空面板 */
+  if(n.type === "pian" || n.type === "root"){ panel.classList.remove("open"); return; }
+  pTitle.textContent = n.label;
+  var parts = [];
+  if(TYPE_NAME[n.type]) parts.push(TYPE_NAME[n.type]);
+  if(n.no) parts.push("原文第 " + n.no + " 条");
+  pMeta.textContent = parts.join(" · ");
+
+  var d = n.detail || {};
+  var h = "";
+
+  var tlist = tablesFor(n.label);
+  if(tlist.length){
+    var th = '<div class="blk"><div class="lbl">对比鉴别</div>';
+    for(var q=0;q<tlist.length;q++){
+      th += '<button class="tblbtn" type="button" data-t="' + tlist[q].id + '">' +
+            '<b>' + esc(tlist[q].no) + '</b>' + esc(tlist[q].title) + '</button>';
+    }
+    th += '</div>';
+    h += th;
+  }
+
+  if(d.g && d.g.length){
+    var gh = '<div class="blk"><div class="lbl">病机图<span class="gcount">' + d.g.length + ' 页</span></div>';
+    var gopened = false;
+    for(var gi=0;gi<d.g.length;gi++){
+      var g = d.g[gi];
+      if((g.type || "").indexOf("无图") === 0){
+        gh += '<div class="gmini"><span class="gp">p' + g.page + '</span>' +
+              esc(g.tree.length ? g.tree[0].t : g.title) + '</div>';
+        continue;
+      }
+      var gopen = !gopened; gopened = true;
+      gh += '<details class="fold gfold"' + (gopen ? ' open' : '') + '>' +
+            '<summary>p' + g.page + '　' + esc(g.type || '') + '</summary>' +
+            '<div class="gbody">' +
+            '<div class="gtitle">' + esc(g.title) + '</div>' +
+            renderTree(g.tree) +
+            (g.yw && g.yw !== '无' ? '<div class="gyw"><b>原文</b>　' + esc(g.yw) + '</div>' : '') +
+            (g.que && g.que !== '无' ? '<div class="gque">缺字：' + esc(g.que) + '</div>' : '') +
+            (g.note ? '<div class="gnote">' + esc(g.note) + '</div>' : '') +
+            '</div></details>';
+    }
+    gh += '</div>';
+    h += gh;
+  }
+
+  if(!n.detail && n.type === "zheng"){
+    h += '<div class="empty-note">本条素材尚未录入。<br>电子书与课件的提取仍在进行中，完成后会自动补齐原文、病机、治法、方药与主症。</div>';
+  }
+
+  if(d.yw){
+    h += '<div class="blk"><div class="lbl">原文</div><div class="yw">' + esc(d.yw) + '</div></div>';
+  }
+  if(d.fy){
+    h += '<div class="blk"><div class="lbl">组成</div><div class="plain">' + esc(d.fy) + '</div></div>';
+  }
+  if(d.prep){
+    h += '<div class="blk"><details class="fold"><summary>煎服法</summary><div class="foldbody">' + esc(d.prep) + '</div></details></div>';
+  }
+  if(d.bj){
+    h += '<div class="blk"><div class="lbl">病机</div><div class="plain">' + esc(d.bj) + '</div></div>';
+  }
+  if(d.zf){
+    h += '<div class="blk"><div class="lbl">治法</div><div class="plain">' + esc(d.zf) + '</div></div>';
+  }
+  if(d.zz && d.zz.length){
+    var chips = "";
+    for(var i=0;i<d.zz.length;i++) chips += '<span class="chip">' + esc(d.zz[i]) + '</span>';
+    h += '<div class="blk"><div class="lbl">主症</div><div class="chips">' + chips + '</div></div>';
+  }
+  if(d.fangyi){
+    h += '<div class="blk"><details class="fold"><summary>方义</summary><div class="foldbody">' + esc(d.fangyi) + '</div></details></div>';
+  }
+  if(d.lin){
+    h += '<div class="blk"><details class="fold"><summary>临证要点</summary><div class="foldbody">' + esc(d.lin) + '</div></details></div>';
+  }
+  if(d.nt){
+    h += '<div class="blk"><div class="lbl">要点</div><div class="plain" style="white-space:pre-line">' + esc(d.nt) + '</div></div>';
+  }
+  if(n._parent && n._parent.type !== "root"){
+    h += '<div class="blk"><div class="lbl">所属</div><div class="plain" style="font-size:12px;color:var(--ink-3)">' + esc(n._path) + '</div></div>';
+  }
+
+  pBody.innerHTML = h;
+  pBody.scrollTop = 0;
+  panel.classList.add("open");
+}
+
+/* ============ 检索 ============ */
+var qEl = document.getElementById("q");
+var resEl = document.getElementById("results");
+var clearEl = document.getElementById("clearq");
+
+function norm(s){
+  return String(s).toLowerCase().replace(/\s+/g, "");
+}
+
+function search(term){
+  var t = norm(term);
+  if(!t){ resEl.classList.remove("on"); resEl.innerHTML = ""; return; }
+  var hits = [];
+  for(var i=0;i<ALL.length;i++){
+    var n = ALL[i];
+    var hay = n.label;
+    if(n.detail){
+      hay += " " + (n.detail.yw||"") + " " + (n.detail.bj||"") + " " + (n.detail.zf||"") + " " + (n.detail.fy||"") + " " + (n.detail.nt||"");
+      if(n.detail.zz) hay += " " + n.detail.zz.join(" ");
+      if(n.detail.g){
+        for(var gi2=0;gi2<n.detail.g.length;gi2++){
+          hay += " " + (n.detail.g[gi2].title || "") + flatTree(n.detail.g[gi2].tree);
+        }
+      }
+    }
+    if(norm(hay).indexOf(t) > -1) hits.push(n);
+  }
+  hits.sort(function(a,b){
+    var an = norm(a.label).indexOf(t) === 0 ? 0 : 1;
+    var bn = norm(b.label).indexOf(t) === 0 ? 0 : 1;
+    if(an !== bn) return an - bn;
+    return a._lv - b._lv;
+  });
+
+  if(!hits.length){
+    resEl.innerHTML = '<div class="empty">没有匹配「' + esc(term) + '」的节点</div>';
+    resEl.classList.add("on");
+    return;
+  }
+  var h = "";
+  var max = Math.min(hits.length, 30);
+  for(var j=0;j<max;j++){
+    var n2 = hits[j];
+    h += '<div class="res" data-id="' + n2.id + '" role="option">' +
+         '<span class="tag">' + (TYPE_NAME[n2.type]||"") + '</span>' +
+         '<span>' + esc(n2.label) + '</span>' +
+         '<span class="path">' + esc(n2._path || "") + '</span></div>';
+  }
+  resEl.innerHTML = h;
+  resEl.classList.add("on");
+}
+
+qEl.addEventListener("input", function(){
+  clearEl.style.display = qEl.value ? "block" : "none";
+  search(qEl.value);
+});
+qEl.addEventListener("keydown", function(e){
+  if(e.key === "Escape"){ resEl.classList.remove("on"); qEl.blur(); }
+  if(e.key === "Enter"){
+    var first = resEl.querySelector(".res");
+    if(first) goTo(first.getAttribute("data-id"));
+  }
+});
+clearEl.addEventListener("click", function(){
+  qEl.value = "";
+  clearEl.style.display = "none";
+  resEl.classList.remove("on");
+  qEl.focus();
+});
+resEl.addEventListener("click", function(e){
+  var r = e.target.closest(".res");
+  if(r) goTo(r.getAttribute("data-id"));
+});
+document.addEventListener("click", function(e){
+  if(!e.target.closest(".searchbox")) resEl.classList.remove("on");
+});
+
+function goTo(id){
+  var n = byId(id);
+  if(!n) return;
+  resEl.classList.remove("on");
+  qEl.value = n.label;
+  clearEl.style.display = "block";
+
+  /* 若目标在另一病篇，先切过去 */
+  var top = n;
+  while(top._parent && top.type !== "pian") top = top._parent;
+  if(top.type === "pian" && top.id !== CUR_PIAN) setPian(top.id);
+
+  /* 展开祖先 */
+  var p = n._parent;
+  while(p){ p.collapsed = false; p = p._parent; }
+  n.collapsed = false;
+  render();
+
+  /* 定位并放大 */
+  var vw = viewport.clientWidth, vh = viewport.clientHeight;
+  var targetScale = Math.max(1.1, Math.min(1.5, sc < 1 ? 1.3 : 1.4));
+  sc = targetScale;
+  var cx = n._x + NW / 2, cy = n._y;
+  tx = vw / 2 - cx * sc;
+  ty = vh / 2 - cy * sc;
+  apply();
+
+  select(n);
+
+  var el = nodeEls[n.id];
+  if(el){
+    el.classList.remove("hit");
+    void el.offsetWidth;
+    el.classList.add("hit");
+    setTimeout(function(){ el.classList.remove("hit"); }, 2400);
+  }
+}
+
+/* ============ URL 直达 ============ */
+/* 支持：?q=方名 / #q=方名 / ?id=节点id
+   不依赖 URLSearchParams（老 WebView 可能没有），直接正则解析 href。
+   进入后：命中即展开祖先 → 放大 → 居中（窄屏往上挪，避开底部面板）→ 高亮 2.6 秒。 */
+function parseJumpTarget(){
+  var href = "";
+  try{ href = String(location.href || ""); }catch(e){}
+  var mQ = href.match(/[?&#](?:q|kw|w)=([^&#]*)/i);
+  var mId = href.match(/[?&#]id=([^&#]*)/i);
+  var mP = href.match(/[?&#](?:pian|p)=([^&#]*)/i);
+  var term = "", nid = "", pian = "";
+  if(mId){
+    try{ nid = decodeURIComponent(mId[1]); }catch(e1){ nid = mId[1]; }
+  }
+  if(mQ){
+    var raw = mQ[1].replace(/\+/g, " ");
+    try{ term = decodeURIComponent(raw); }catch(e2){ term = raw; }
+    if(!term && nid) term = "";
+  }
+  if(mP){
+    try{ pian = decodeURIComponent(mP[1]); }catch(e3){ pian = mP[1]; }
+  }
+  return { term: (term || "").trim(), id: (nid || "").trim(), pian: (pian || "").trim() };
+}
+
+function toast(msg){
+  var t = document.getElementById("jump-toast");
+  if(!t){
+    t = document.createElement("div");
+    t.id = "jump-toast";
+    t.style.cssText = "position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:9999;" +
+      "background:rgba(38,42,40,.92);color:#fff;font-size:13px;line-height:1.4;padding:8px 14px;" +
+      "border-radius:999px;max-width:86vw;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.18);" +
+      "opacity:0;transition:opacity .22s;pointer-events:none;font-family:inherit;";
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.style.opacity = "1";
+  clearTimeout(t._tm);
+  t._tm = setTimeout(function(){ t.style.opacity = "0"; }, 2200);
+}
+
+/* 把某个节点放到视野中心；窄屏时上移，给底部详情面板让位 */
+function centerOn(n){
+  var vw = viewport.clientWidth, vh = viewport.clientHeight;
+  var target = vw < 820 ? 1.35 : 1.32;
+  sc = Math.min(MAX_SC, Math.max(MIN_SC, target));
+  var cx = n._x + NW / 2, cy = n._y;
+  var anchorY = vw < 820 ? vh * 0.34 : vh * 0.46;
+  tx = vw / 2 - cx * sc;
+  ty = anchorY - cy * sc;
+  apply();
+}
+
+function jumpFromUrl(){
+  var t = parseJumpTarget();
+  if(!t.term && !t.id) return;
+
+  /* a) 精确 id */
+  if(t.id){
+    var nid = byId(t.id);
+    if(nid){
+      goTo(nid.id);
+      setTimeout(function(){ centerOn(nid); }, 340);
+      toast("已定位：" + nid.label);
+      return;
+    }
+  }
+  if(!t.term) return;
+
+  /* b) 关键词命中；可带 &pian=ym 或 &pian=阳明 限定病篇 */
+  var scope = null;
+  if(t.pian){
+    var pkey = norm(t.pian);
+    var ps0 = TREE.children || [];
+    for(var z=0;z<ps0.length;z++){
+      if(ps0[z].id === t.pian || norm(ps0[z].label).indexOf(pkey) > -1){ scope = ps0[z]; break; }
+    }
+    if(scope && scope.id !== CUR_PIAN) setPian(scope.id);
+  }
+  var hits = [], pre = [], rest = [];
+  var key = norm(t.term);
+  for(var i=0;i<ALL.length;i++){
+    var n = ALL[i];
+    if(scope){
+      var c0 = n, inSc = false;
+      while(c0){ if(c0 === scope){ inSc = true; break; } c0 = c0._parent; }
+      if(!inSc) continue;
+    }
+    var hay = norm(n.label) + norm((n.detail && ((n.detail.yw||"") + (n.detail.nt||""))) || "");
+    if(norm(n.label).indexOf(key) === 0) pre.push(n);
+    else if(hay.indexOf(key) > -1) rest.push(n);
+  }
+  function wOf(x){ return x.type === "pian" ? 0 : (x.type === "zheng" ? 1 : 2); }
+  pre.sort(function(a,b){ return wOf(a) - wOf(b); });
+  rest.sort(function(a,b){ return wOf(a) - wOf(b); });
+  hits = pre.concat(rest);
+  qEl.value = t.term;
+  clearEl.style.display = "block";
+
+  if(!hits.length){
+    search(t.term);
+    toast("没找到「" + t.term + "」，可以换个词再搜");
+    return;
+  }
+
+  var first = hits[0];
+  resEl.classList.remove("on");
+  goTo(first.id);
+  setTimeout(function(){ centerOn(first); }, 340);
+  setTimeout(function(){ centerOn(first); }, 900);
+  toast("已定位：" + first.label);
+}
+
+/* ============ 工具按钮 ============ */
+document.getElementById("zin").addEventListener("click", function(){
+  zoomAt(viewport.clientWidth/2, viewport.clientHeight/2, 1.25);
+});
+document.getElementById("zout").addEventListener("click", function(){
+  zoomAt(viewport.clientWidth/2, viewport.clientHeight/2, 0.8);
+});
+document.getElementById("zfit").addEventListener("click", fit);
+document.getElementById("zexp").addEventListener("click", function(){
+  for(var i=0;i<ALL.length;i++){
+    var n = ALL[i];
+    if(n.type === "pian") continue;
+    n.collapsed = false;
+  }
+  render(); fit();
+});
+document.getElementById("zcol").addEventListener("click", function(){
+  for(var i=0;i<ALL.length;i++){
+    var n = ALL[i];
+    if(n.type === "pian") continue;
+    n.collapsed = (n.type === "zhang" || n.type === "root") ? false : true;
+  }
+  render(); fit();
+});
+
+/* ============ 病篇切换 ============ */
+var CUR_PIAN = null;
+function setPian(id){
+  var ps = TREE.children || [];
+  for(var i=0;i<ps.length;i++){
+    var p = ps[i];
+    p._hide = (p.id !== id);
+    if(p._btn) p._btn.setAttribute("aria-selected", p.id === id ? "true" : "false");
+  }
+  CUR_PIAN = id;
+  render(); fit();
+}
+(function(){
+  var box = document.getElementById("pians");
+  var ps = TREE.children || [];
+  if(!box || ps.length < 2) return;
+  for(var i=0;i<ps.length;i++){
+    (function(p){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", "false");
+      b.textContent = p.label;
+      b.addEventListener("click", function(){ setPian(p.id); });
+      p._btn = b;
+      box.appendChild(b);
+    })(ps[i]);
+  }
+})();
+
+/* ============ 初始化 ============ */
+for(var i=0;i<ALL.length;i++){
+  var n = ALL[i];
+  if(n.type === "jie" || n.type === "sub") n.collapsed = true;
+}
+render();
+initView();
+if((TREE.children || []).length >= 2) setPian(TREE.children[0].id);
+/* URL 直达：?q=方名 / #q=方名 / ?id=节点id，执行三次防布局未完成 */
+try{
+  if(parseJumpTarget().term || parseJumpTarget().id){
+    jumpFromUrl();
+    setTimeout(function(){ try{ jumpFromUrl(); }catch(e){} }, 420);
+    window.addEventListener("load", function(){ setTimeout(function(){ try{ jumpFromUrl(); }catch(e){} }, 120); });
+  }
+}catch(e){ if(window.console) console.error("jumpFromUrl", e); }
+
+var withData = ALL.filter(function(x){ return x.type === "zheng" && x.detail; }).length;
+var totalZheng = ALL.filter(function(x){ return x.type === "zheng"; }).length;
+document.getElementById("stat").textContent = "方证 " + totalZheng + " 条 · 已录入 " + withData + " 条";
+
+window.addEventListener("resize", function(){
+  if(sc) apply();
+});
+
+}catch(err){
+  if(window.console) console.error(err);
+}
+})();
+</script>
+</body>
+</html>
